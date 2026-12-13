@@ -437,6 +437,15 @@
                                 <li>
                                     <a href="<?php echo Yii::app()->baseUrl.'/expenses/add'?>">Add Expense</a>
                                 </li>
+                                <li>
+                                    <a href="<?php echo Yii::app()->baseUrl.'/sheetexpense'?>">GB Expense Sheet</a>
+                                </li>
+                                <li>
+                                    <a href="<?php echo Yii::app()->baseUrl.'/sheetexpense/add'?>">Add Sheet Entry</a>
+                                </li>
+                                <li>
+                                    <a href="<?php echo Yii::app()->baseUrl.'/sheetexpense/daily'?>">Sheet Daily Expenses</a>
+                                </li>
                                 <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){?>
                                 <li>
                                     <a href="<?php echo Yii::app()->baseUrl.'/expenses/report'?>">Expense Report</a>
