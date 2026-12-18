@@ -983,4 +983,100 @@ class Controller extends CController
 		return CustomerPlots::calculateDues($bookingId);
 	}
 
+	/**
+	 * Yearly / Half Yearly lines from payment_schedule_json only (no dues logic).
+	 * Paid = sum of active transactions tagged with matching payment mode name.
+	 * @param integer $bookingId customer_plots.id
+	 * @return array list of rows: label, amount, duration, total, paid, balance
+	 */
+	public function getYearlyScheduleSummary($bookingId)
+	{
+		$schedule = $this->getPaymentScheduleArray($bookingId);
+		if (empty($schedule)) {
+			return array();
+		}
+
+		$rows = array();
+		$map = array(
+			'yearly' => array('yearly'),
+			'half_yearly' => array('half yearly', 'half_yearly'),
+		);
+
+		foreach ($map as $key => $modeNames) {
+			if (empty($schedule[$key])) {
+				continue;
+			}
+			$item = $schedule[$key];
+			$total = isset($item['total']) ? (float)$item['total'] : 0;
+			$amount = isset($item['amount']) ? (float)$item['amount'] : 0;
+			$duration = isset($item['duration']) ? (int)$item['duration'] : 0;
+
+			// Plain numeric value in schedule (no "X =" pattern)
+			if ($total <= 0 && is_numeric($item['total'])) {
+				$total = (float)$item['total'];
+			}
+			if ($total <= 0 && $amount > 0 && $duration > 0) {
+				$total = $amount * $duration;
+			}
+
+			$paid = $this->sumPaidByScheduleModeNames($bookingId, $modeNames);
+			// Fallback to STAT relation used elsewhere for yearly
+			if ($paid <= 0 && $key === 'yearly' && !empty($schedule[$key]['rec'])) {
+				$paid = (float)$schedule[$key]['rec'];
+			}
+
+			$rows[] = array(
+				'key' => $key,
+				'label' => !empty($item['heading1']) ? $item['heading1'] : ucwords(str_replace('_', ' ', $key)),
+				'amount' => round($amount, 2),
+				'duration' => $duration,
+				'total' => round($total, 2),
+				'paid' => round($paid, 2),
+				'balance' => round(max(0, $total - $paid), 2),
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Sum active transaction amounts for payment modes matching given names.
+	 * @param integer $bookingId
+	 * @param array $modeNames lowercase mode labels
+	 * @return float
+	 */
+	protected function sumPaidByScheduleModeNames($bookingId, $modeNames)
+	{
+		if (empty($modeNames)) {
+			return 0.0;
+		}
+		$names = array();
+		foreach ($modeNames as $n) {
+			$names[] = strtolower(trim($n));
+		}
+		$inList = "'".implode("','", array_map('addslashes', $names))."'";
+
+		$sql = "SELECT COALESCE(SUM(t.amount),0) AS paid
+			FROM customer_plot_transactions t
+			INNER JOIN payment_schedule_payment_modes pm ON pm.id = t.plot_payment_mode_id
+			WHERE t.plot_id = :bid AND t.status = 1
+			AND LOWER(TRIM(pm.mode)) IN ($inList)";
+
+		$paid = (float)Yii::app()->db->createCommand($sql)->queryScalar(array(':bid' => (int)$bookingId));
+
+		// Custom schedule modes (if any)
+		$sqlCustom = "SELECT COALESCE(SUM(t.amount),0) AS paid
+			FROM customer_plot_transactions t
+			INNER JOIN custom_payment_schedule_payment_modes pm ON pm.id = t.plot_payment_mode_id
+			WHERE t.plot_id = :bid AND t.status = 1 AND pm.booking_id = :bid
+			AND LOWER(TRIM(pm.mode)) IN ($inList)";
+		try {
+			$paid += (float)Yii::app()->db->createCommand($sqlCustom)->queryScalar(array(':bid' => (int)$bookingId));
+		} catch (Exception $e) {
+			// ignore if custom join shape differs
+		}
+
+		return $paid;
+	}
+
 }

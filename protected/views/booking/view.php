@@ -12,6 +12,7 @@
 // exit;
 $det = $this->getPlotLedgerDetail($booking->id);
 $dues = $this->calculateBookingDues($booking->id);
+$yearlyRows = $this->getYearlyScheduleSummary($booking->id);
 $buttonClass = 'hide';
 if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
     $buttonClass = '';
@@ -47,6 +48,45 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                         <td><?php echo 'PKR '.number_format(@$dues['remaining_balance'],2,'.',',');?></td>
                         <td><b><?php echo 'PKR '.number_format(@$dues['due_amount'],2,'.',',');?></b></td>
                     </tr>
+                </tbody>
+            </table>
+
+            <table width="100%" class="table table-striped table-bordered table-hover">
+                <thead style="color: #8a6d3b;background-color: #fcf8e3; text-transform: UPPERCASE;font-weight: bold;">
+                    <th>Type</th>
+                    <th>Schedule Amount</th>
+                    <th>Total Amount</th>
+                    <th>Paid Amount</th>
+                    <th>Balance</th>
+                </thead>
+                <tbody>
+                    <?php if (!empty($yearlyRows)): foreach ($yearlyRows as $yr): ?>
+                    <tr>
+                        <td><b><?php echo CHtml::encode($yr['label']); ?></b></td>
+                        <td>
+                            <?php
+                            if ($yr['amount'] > 0 && $yr['duration'] > 0) {
+                                echo 'PKR '.number_format($yr['amount'], 2, '.', ',').' × '.$yr['duration'];
+                            } elseif ($yr['amount'] > 0) {
+                                echo 'PKR '.number_format($yr['amount'], 2, '.', ',');
+                            } else {
+                                echo '---';
+                            }
+                            ?>
+                        </td>
+                        <td><b><?php echo $yr['total'] > 0 ? 'PKR '.number_format($yr['total'], 2, '.', ',') : '---'; ?></b></td>
+                        <td><?php echo $yr['paid'] > 0 ? 'PKR '.number_format($yr['paid'], 2, '.', ',') : '---'; ?></td>
+                        <td><b><?php echo $yr['total'] > 0 ? 'PKR '.number_format($yr['balance'], 2, '.', ',') : '---'; ?></b></td>
+                    </tr>
+                    <?php endforeach; else: ?>
+                    <tr>
+                        <td><b>Yearly</b></td>
+                        <td>---</td>
+                        <td>---</td>
+                        <td>---</td>
+                        <td>---</td>
+                    </tr>
+                    <?php endif; ?>
                 </tbody>
             </table>
             
