@@ -599,6 +599,86 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
             </div>
             <!-- /.panel-heading -->
             <div class="panel-body">
+                <?php
+                    $allTransactions = [];
+                    if (!empty($booking->customerPlotTransactions)) {
+                        foreach ($booking->customerPlotTransactions as $t) {
+                            $t->_source = 'normal';
+                            $allTransactions[] = $t;
+                        }
+                    }
+                    if (!empty($booking->customerPlotExtraTransactionCustomLogic)) {
+                        foreach ($booking->customerPlotExtraTransactionCustomLogic as $t) {
+                            $t->_source = 'extra';
+                            $allTransactions[] = $t;
+                        }
+                    }
+                    usort($allTransactions, function ($a, $b) {
+                        return strnatcmp(
+                            ltrim($a->transaction_number, '#0'),
+                            ltrim($b->transaction_number, '#0')
+                        );
+                    });
+
+                    $modeSummary = array();
+                    $modeGrandTotal = 0;
+                    $modeGrandCount = 0;
+                    foreach ($allTransactions as $txnSum) {
+                        if ((int)$txnSum->status !== 1) {
+                            continue;
+                        }
+                        if ($txnSum->_source === 'normal') {
+                            $modeName = ucfirst(trim((string)@$txnSum->plotPaymentMode->mode));
+                        } else {
+                            $modeName = ucfirst(str_replace('_', ' ', trim((string)$txnSum->plot_payment_mode)));
+                        }
+                        if ($modeName === '') {
+                            $modeName = 'Other';
+                        }
+                        if (!isset($modeSummary[$modeName])) {
+                            $modeSummary[$modeName] = array('amount' => 0, 'count' => 0);
+                        }
+                        $modeSummary[$modeName]['amount'] += (float)$txnSum->amount;
+                        $modeSummary[$modeName]['count']++;
+                        $modeGrandTotal += (float)$txnSum->amount;
+                        $modeGrandCount++;
+                    }
+                ?>
+                <style>
+                    .land-txn-layout { display: flex; gap: 16px; align-items: flex-start; }
+                    .land-txn-table-wrap { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+                    .land-txn-summary { width: 250px; flex: 0 0 250px; position: relative; min-height: 80px; }
+                    .land-txn-summary-inner {
+                        background: #fff;
+                        border: 1px solid #d6e9c6;
+                        border-radius: 4px;
+                        box-shadow: 0 2px 8px rgba(0,0,0,.08);
+                        animation: landTxnFade .35s ease;
+                    }
+                    .land-txn-summary-inner h4 {
+                        margin: 0;
+                        padding: 10px 12px;
+                        background: #dff0d8;
+                        color: #3c763d;
+                        font-size: 13px;
+                        font-weight: 700;
+                        text-transform: uppercase;
+                    }
+                    .land-txn-summary table { margin: 0; font-size: 12px; }
+                    .land-txn-summary td { padding: 6px 10px !important; vertical-align: middle !important; }
+                    .land-txn-summary .mode-count { color: #777; font-size: 11px; }
+                    .land-txn-summary.is-fixed .land-txn-summary-inner { position: fixed; top: 12px; z-index: 30; }
+                    .land-txn-summary.is-bottom .land-txn-summary-inner { position: absolute; bottom: 0; top: auto; }
+                    @keyframes landTxnFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+                    @media (max-width: 991px) {
+                        .land-txn-layout { display: block; }
+                        .land-txn-summary { width: 100%; margin-bottom: 12px; }
+                        .land-txn-summary.is-fixed .land-txn-summary-inner,
+                        .land-txn-summary.is-bottom .land-txn-summary-inner { position: static; width: auto !important; }
+                    }
+                </style>
+                <div class="land-txn-layout" id="landTxnWrap">
+                <div class="land-txn-table-wrap">
                 <table width="100%" class="table table-bordered table-hover">
                     <thead>
                         <tr>
@@ -679,33 +759,6 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                                 </td>
                             </tr>
                        <?php endforeach;*/?>
-                       
-                        <?php
-                            $allTransactions = [];
-                            
-                            /* keep source info */
-                            if (!empty($booking->customerPlotTransactions)) {
-                                foreach ($booking->customerPlotTransactions as $t) {
-                                    $t->_source = 'normal';
-                                    $allTransactions[] = $t;
-                                }
-                            }
-                            
-                            if (!empty($booking->customerPlotExtraTransactionCustomLogic)) {
-                                foreach ($booking->customerPlotExtraTransactionCustomLogic as $t) {
-                                    $t->_source = 'extra';
-                                    $allTransactions[] = $t;
-                                }
-                            }
-                            
-                            /* sort globally */
-                            usort($allTransactions, function ($a, $b) {
-                                return strnatcmp(
-                                    ltrim($a->transaction_number, '#0'),
-                                    ltrim($b->transaction_number, '#0')
-                                );
-                            });
-                        ?>
                         
                         <?php
                             $agentComArray = ['booking','confirmation','allocation'];
@@ -829,7 +882,77 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                        
                     </tbody>
                 </table>
+                </div>
+                <div class="land-txn-summary" id="landTxnModeSummary">
+                    <div class="land-txn-summary-inner" id="landTxnModeSummaryInner">
+                        <h4>Payment Mode Totals</h4>
+                        <table class="table table-striped table-bordered">
+                            <tbody>
+                            <?php if (!empty($modeSummary)): foreach ($modeSummary as $modeLabel => $modeRow): ?>
+                                <tr>
+                                    <td>
+                                        <b><?php echo CHtml::encode($modeLabel); ?></b><br>
+                                        <span class="mode-count"><?php echo (int)$modeRow['count']; ?> transaction<?php echo ((int)$modeRow['count'] === 1) ? '' : 's'; ?></span>
+                                    </td>
+                                    <td class="text-right" style="white-space:nowrap;">
+                                        <b>Rs. <?php echo number_format($modeRow['amount']); ?></b>
+                                    </td>
+                                </tr>
+                            <?php endforeach; else: ?>
+                                <tr><td colspan="2">No paid transactions</td></tr>
+                            <?php endif; ?>
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td><b>Total</b><br><span class="mode-count"><?php echo (int)$modeGrandCount; ?> transaction<?php echo ((int)$modeGrandCount === 1) ? '' : 's'; ?></span></td>
+                                    <td class="text-right"><b>Rs. <?php echo number_format($modeGrandTotal); ?></b></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+                </div>
+                <script>
+                (function () {
+                    var wrap = document.getElementById('landTxnWrap');
+                    var side = document.getElementById('landTxnModeSummary');
+                    var inner = document.getElementById('landTxnModeSummaryInner');
+                    if (!wrap || !side || !inner) return;
 
+                    function syncSummary() {
+                        if (window.innerWidth < 992) {
+                            side.classList.remove('is-fixed', 'is-bottom');
+                            inner.style.width = '';
+                            inner.style.left = '';
+                            return;
+                        }
+                        var wrapRect = wrap.getBoundingClientRect();
+                        var innerH = inner.offsetHeight;
+                        var topGap = 12;
+                        var sideRect = side.getBoundingClientRect();
+                        inner.style.width = side.offsetWidth + 'px';
+
+                        if (wrapRect.top > topGap) {
+                            side.classList.remove('is-fixed', 'is-bottom');
+                            inner.style.left = '';
+                            return;
+                        }
+                        if (wrapRect.bottom <= innerH + topGap) {
+                            side.classList.remove('is-fixed');
+                            side.classList.add('is-bottom');
+                            inner.style.left = '';
+                            return;
+                        }
+                        side.classList.remove('is-bottom');
+                        side.classList.add('is-fixed');
+                        inner.style.left = sideRect.left + 'px';
+                    }
+
+                    window.addEventListener('scroll', syncSummary, { passive: true });
+                    window.addEventListener('resize', syncSummary);
+                    syncSummary();
+                })();
+                </script>
                 
             </div>
             <!-- /.panel-body -->
